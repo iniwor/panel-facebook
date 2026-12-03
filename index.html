@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panel de interacción FB</title>
+<script src="https://js.puter.com/v2/"></script>
 <style>
   :root{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--mut:#65676b;--blue:#1877f2;--ok:#31a24c;--line:#dadde1}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -22,7 +23,6 @@
   .btns{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .btns button{border:0;border-radius:10px;padding:12px 4px;font-size:14px;font-weight:600;background:var(--bg);color:var(--ink)}
   .btns button:active{transform:scale(.97)}
-  .btns .like{color:var(--blue)}
   .btns .com{background:var(--blue);color:#fff}
   .chk{margin-top:8px;font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center}
   .panel{display:none;background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px}
@@ -36,6 +36,17 @@
   .msg{text-align:center;color:var(--mut);padding:30px 10px;font-size:14px}
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;max-width:90%;text-align:center}
   #toast.show{opacity:1}
+  /* Generador de comentarios por publicación (Puter) */
+  details.gen{background:var(--bg);border-radius:10px;padding:10px;margin-top:10px}
+  details.gen summary{font-weight:600;font-size:14px;cursor:pointer;list-style:none;color:var(--blue)}
+  details.gen summary::-webkit-details-marker{display:none}
+  details.gen[open] summary{margin-bottom:6px}
+  details.gen label{margin:6px 0 4px}
+  .ctx{min-height:90px;resize:vertical;background:#fff}
+  .genbtn{width:100%;margin-top:8px;border:0;border-radius:10px;padding:11px;font:inherit;font-size:14px;font-weight:600;background:var(--blue);color:#fff}
+  .genbtn:disabled{opacity:.6}
+  .genbtn:active{transform:scale(.98)}
+  .genstat{margin-top:8px;font-size:13px;color:var(--mut);line-height:1.4;word-break:break-word}
   small.h{display:block;color:var(--mut);font-size:12px;margin-top:6px;line-height:1.4}
 </style>
 </head>
@@ -48,9 +59,12 @@
   <section class="panel" id="panel">
     <label>Enlace de tu Google Sheets</label>
     <input type="text" id="cfgSheet" placeholder="https://docs.google.com/spreadsheets/d/…">
-    <small class="h">Pestaña “Publicaciones”: col. A enlace · col. B comentario propio de esa fila (opcional) · col. C título/nota (opcional). Pestaña “Comentarios”: la lista de comentarios que puedes elegir en cada tarjeta (col. B). Primera fila = encabezados. El Sheets debe estar compartido como “Cualquier persona con el enlace – Lector”.</small>
-    <label>Comentario predeterminado (si la fila no trae uno)</label>
+    <small class="h">Pestaña “Publicaciones”: col. A enlace · col. B comentario propio de esa fila (opcional) · col. C título/nota (opcional). Pestaña “Comentarios”: la lista de comentarios que puedes elegir en cada tarjeta (col. B). Pestaña “Generados”: respaldo de los comentarios creados con IA. Primera fila = encabezados. El Sheets debe estar compartido como “Cualquier persona con el enlace – Lector”.</small>
+    <label>Comentario predeterminado (si la pestaña “Comentarios” no se puede leer)</label>
     <textarea id="cfgComment" placeholder="¡Excelente publicación! 👏"></textarea>
+    <label>URL de Apps Script para respaldar en el Sheets (opcional)</label>
+    <input type="text" id="cfgBackup" placeholder="https://script.google.com/macros/s/…/exec">
+    <small class="h">Sin esta URL, los comentarios generados se guardan solo en este dispositivo.</small>
     <label><input type="checkbox" id="cfgApp"> Forzar apertura en la app con fb:// (actívalo si el enlace normal te abre el navegador)</label>
     <div class="row">
       <button id="btnSave">Guardar y cargar</button>
@@ -68,11 +82,14 @@ const LS = {
   set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
 const DEFAULT_SHEET='https://docs.google.com/spreadsheets/d/1eomwh0MHKmym71GwMM9ivvgq4dKN7khygI6gH944EDk/edit?gid=0';
-let cfg = LS.get('cfg',{sheet:DEFAULT_SHEET,comment:'¡Excelente publicación! 👏',app:false});
+let cfg = LS.get('cfg',{sheet:DEFAULT_SHEET,comment:'¡Excelente publicación! 👏',app:false,backup:''});
 if(!cfg.sheet) cfg.sheet=DEFAULT_SHEET;
 let done = LS.get('done',{});
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2200)}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function cut(t,n){return t.length>n?t.slice(0,n)+'…':t}
+function sheetId(){return ((cfg.sheet||'').match(/\/d\/([\w-]+)/)||[])[1]}
 
 function parseCSV(t){
   const rows=[];let r=[],c='',q=false;
@@ -90,19 +107,10 @@ function parseCSV(t){
   return rows;
 }
 
-function csvUrl(u){
-  u=u.trim(); if(!u) return '';
-  if(/output=csv|tqx=out:csv/.test(u)) return u;
-  const id=(u.match(/\/d\/([\w-]+)/)||[])[1];
-  if(!id) return '';
-  const gid=(u.match(/gid=(\d+)/)||[])[1]||'0';
-  return `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`;
-}
-
 /* Lectura por <script> (JSONP de Google Visualization): no depende de CORS */
 function loadJsonp(id,query){
   return new Promise((resolve,reject)=>{
-    const cb='__gv'+Date.now();
+    const cb='__gv'+Date.now()+Math.floor(Math.random()*1e6);
     const s=document.createElement('script');
     const done=()=>{clearTimeout(tm);delete window[cb];s.remove()};
     const tm=setTimeout(()=>{done();reject(new Error('tiempo agotado'))},12000);
@@ -117,6 +125,8 @@ function loadJsonp(id,query){
     document.head.appendChild(s);
   });
 }
+
+let comments=[];
 
 async function load(){
   const list=$('#list');
@@ -146,12 +156,17 @@ async function load(){
   }
   rows=rows.filter(r=>/^https?:\/\//i.test((r[0]||'').trim()));
   if(!rows.length){list.innerHTML='<div class="msg">No encontré enlaces en la columna A.</div>';return}
-  comments=await loadComments(id,isPub);
-  render(rows);
+  const [com,fromSheet]=await Promise.all([loadComments(id,isPub),loadGenerated(id,isPub)]);
+  comments=com;
+  /* Generados: lo más reciente entre lo guardado en este dispositivo y lo respaldado en el Sheets */
+  const genMap=Object.assign({},LS.get('gen',{}));
+  Object.keys(fromSheet).forEach(l=>{
+    if(!genMap[l]||+fromSheet[l].lote>=+(genMap[l].lote||0)) genMap[l]=fromSheet[l];
+  });
+  render(rows,genMap);
 }
 
 /* Pestaña "Comentarios" (columna B): lista de comentarios precargados */
-let comments=[];
 async function loadComments(id,isPub){
   if(!id||isPub) return [];
   let rows=null;
@@ -165,21 +180,75 @@ async function loadComments(id,isPub){
   return (rows||[]).map(r=>(r[1]||'').trim()).filter(t=>t&&t!=='Comentario');
 }
 
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+/* Pestaña "Generados": Fecha | Lote | Enlace | Contexto | Modelo | N° | Comentario */
+async function loadGenerated(id,isPub){
+  if(!id||isPub) return {};
+  let rows=null;
+  try{ rows=await loadJsonp(id,'sheet='+encodeURIComponent('Generados')) }catch(e){ return {} }
+  const map={};
+  rows.forEach(r=>{
+    const lote=+r[1], link=(r[2]||'').trim(), n=+r[5]||0, t=(r[6]||'').trim();
+    if(!/^https?:\/\//i.test(link)||!t||!lote) return;
+    if(!map[link]||lote>map[link].lote) map[link]={lote,modelo:r[4]||'',items:[]};
+    if(map[link].lote===lote) map[link].items.push({n,t});
+  });
+  Object.keys(map).forEach(l=>{
+    map[l].items.sort((a,b)=>a.n-b.n);
+    map[l].comentarios=map[l].items.map(x=>x.t);
+    delete map[l].items;
+  });
+  return map;
+}
 
-function render(rows){
+/* Convierte la respuesta del modelo en una lista de comentarios limpios (sin numeración ni nombre de usuario) */
+function parsearComentarios(txt){
+  const lineas=String(txt).split('\n').map(l=>l.trim()).filter(Boolean);
+  const numeradas=lineas.filter(l=>/^[-*•\s]*\d+\s*[\.\)]/.test(l));
+  const base=numeradas.length>=3?numeradas:lineas;
+  return base.map(l=>{
+    l=l.replace(/^[-*•\s]*\d+\s*[\.\)]\s*/,'').replace(/\*\*/g,'').trim();
+    const i=l.indexOf(':');
+    if(i>0&&i<=30) l=l.slice(i+1).trim();
+    return l.replace(/^["“”']+|["“”']+$/g,'').trim();
+  }).filter(t=>t.length>1).slice(0,10);
+}
+
+function guardarLocal(link,obj){
+  const g=LS.get('gen',{}); g[link]=obj; LS.set('gen',g);
+}
+
+async function respaldar(link,contexto,modelo,lote,lista){
+  if(!cfg.backup) return 'sin-url';
+  try{
+    await fetch(cfg.backup,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({enlace:link,contexto,modelo,lote,comentarios:lista})});
+  }catch(e){ return 'error' }
+  const id=sheetId();
+  for(const ms of [3000,5000]){
+    await new Promise(r=>setTimeout(r,ms));
+    const g=await loadGenerated(id,false);
+    if(g[link]&&+g[link].lote===lote) return 'ok';
+  }
+  return 'sin-confirmar';
+}
+
+function render(rows,genMap){
   const list=$('#list'); list.innerHTML='';
+  const ctxMap=LS.get('ctx',{});
   rows.forEach((r,i)=>{
     const link=r[0].trim();
     const own=(r[1]||'').trim();
-    const opts=[];
-    if(own) opts.push({label:'De esta fila',text:own});
-    (comments.length?comments:[cfg.comment||'']).forEach((t,k)=>{
-      if(t) opts.push({label:(k+1)+'. '+(t.length>45?t.slice(0,45)+'…':t),text:t});
-    });
-    let sel=0;
-    const comment=()=>(opts[sel]||{text:''}).text;
     const title=(r[2]||'').trim();
+    const base=[];
+    if(own) base.push({label:'De esta fila',text:own});
+    (comments.length?comments:[cfg.comment||'']).forEach((t,k)=>{
+      if(t) base.push({label:(k+1)+'. '+cut(t,45),text:t});
+    });
+    let gen=(genMap[link]&&genMap[link].comentarios)||[];
+    const getOpts=()=>gen.map((t,k)=>({label:'✨ '+(k+1)+'. '+cut(t,45),text:t})).concat(base);
+    let sel=0;
+    const comment=()=>(getOpts()[sel]||{text:''}).text;
+    const ctxInit=ctxMap[link]!==undefined?ctxMap[link]:title;
     const key=link;
     const el=document.createElement('div');
     el.className='card'+(done[key]?' done':'');
@@ -187,26 +256,76 @@ function render(rows){
       <div class="n">#${i+1}</div>
       ${title?`<div class="t">${esc(title)}</div>`:''}
       <div class="u">${esc(link)}</div>
-      <select class="sel">${opts.map((o,k)=>`<option value="${k}">${esc(o.label)}</option>`).join('')}</select>
+      <select class="sel">${getOpts().map((o,k)=>`<option value="${k}">${esc(o.label)}</option>`).join('')}</select>
       <div class="c">${esc(comment())||'<i>(sin comentario)</i>'}</div>
       <div class="btns">
         <button class="com">💬 Comentar</button>
         <button class="open">🔗 Abrir</button>
       </div>
-      <label class="chk"><input type="checkbox" ${done[key]?'checked':''}> Hecho</label>`;
-    el.querySelector('.sel').onchange=e=>{
-      sel=+e.target.value; el.querySelector('.c').textContent=comment();
+      <details class="gen">
+        <summary>✨ Generar 10 comentarios con IA</summary>
+        <label>Contexto de esta publicación</label>
+        <textarea class="ctx" placeholder="Pega aquí el texto o contexto de la publicación…">${esc(ctxInit)}</textarea>
+        <button class="genbtn">Generar 10 Comentarios</button>
+        <div class="genstat"></div>
+      </details>
+      <label class="chk"><input type="checkbox" class="hecho" ${done[key]?'checked':''}> Hecho</label>`;
+
+    const selEl=el.querySelector('.sel');
+    const prev=el.querySelector('.c');
+    const refreshSel=idx=>{
+      sel=idx;
+      selEl.innerHTML=getOpts().map((o,k)=>`<option value="${k}">${esc(o.label)}</option>`).join('');
+      selEl.value=String(idx);
+      prev.textContent=comment()||'(sin comentario)';
     };
+    selEl.onchange=e=>{ sel=+e.target.value; prev.textContent=comment() };
+
     el.querySelector('.com').onclick=async()=>{
       const ok=await copy(comment());
       toast(ok?'Comentario copiado. Pégalo en Facebook':'No pude copiar');
       setTimeout(()=>openFB(link),ok?700:0);
     };
     el.querySelector('.open').onclick=()=>openFB(link);
-    el.querySelector('input').onchange=e=>{
+    el.querySelector('.hecho').onchange=e=>{
       if(e.target.checked) done[key]=1; else delete done[key];
       LS.set('done',done); el.classList.toggle('done',e.target.checked);
     };
+
+    /* Generación por publicación */
+    const ta=el.querySelector('.ctx');
+    const btn=el.querySelector('.genbtn');
+    const stat=el.querySelector('.genstat');
+    ta.oninput=()=>{const m=LS.get('ctx',{});m[link]=ta.value;LS.set('ctx',m)};
+    btn.onclick=async()=>{
+      const contexto=ta.value.trim();
+      if(!contexto){stat.textContent='Pega primero el contexto de esta publicación.';return}
+      btn.disabled=true;
+      stat.textContent='Generando comentarios… (la primera vez puede pedirte iniciar sesión en Puter)';
+      try{
+        const {texto,modelo}=await generarConPuter(contexto);
+        const lista=parsearComentarios(texto);
+        if(!lista.length) throw new Error('No pude interpretar la respuesta del modelo.');
+        const lote=Date.now();
+        gen=lista;
+        guardarLocal(link,{lote,modelo,comentarios:lista});
+        refreshSel(0);
+        stat.textContent=`${lista.length} comentarios agregados al menú (vía ${modelo}).`;
+        const r=await respaldar(link,contexto,modelo,lote,lista);
+        const extra={
+          'ok':' Respaldados en el Sheets ✓',
+          'sin-url':' Guardados solo en este dispositivo: pega la URL de Apps Script en ⚙︎ para respaldarlos en el Sheets.',
+          'sin-confirmar':' Enviados al Sheets, pero no pude confirmarlo todavía. Revisa la pestaña “Generados” o toca ↻.',
+          'error':' No pude enviarlos al Sheets (quedaron guardados en este dispositivo).'
+        }[r];
+        stat.textContent+=extra;
+      }catch(e){
+        stat.textContent='Error: '+(e&&e.message?e.message:e);
+      }finally{
+        btn.disabled=false;
+      }
+    };
+
     list.appendChild(el);
   });
 }
@@ -229,10 +348,11 @@ function openFB(link){
 /* Ajustes */
 $('#btnCfg').onclick=()=>{
   $('#cfgSheet').value=cfg.sheet; $('#cfgComment').value=cfg.comment; $('#cfgApp').checked=!!cfg.app;
+  $('#cfgBackup').value=cfg.backup||'';
   $('#panel').classList.toggle('open');
 };
 $('#btnSave').onclick=()=>{
-  cfg={sheet:$('#cfgSheet').value.trim(),comment:$('#cfgComment').value,app:$('#cfgApp').checked};
+  cfg={sheet:$('#cfgSheet').value.trim(),comment:$('#cfgComment').value,app:$('#cfgApp').checked,backup:$('#cfgBackup').value.trim()};
   LS.set('cfg',cfg); $('#panel').classList.remove('open'); load();
 };
 $('#btnReset').onclick=()=>{done={};LS.set('done',done);load();toast('Marcas borradas')};
@@ -240,6 +360,56 @@ $('#btnReload').onclick=load;
 
 load();
 if(!cfg.sheet) $('#panel').classList.add('open');
+</script>
+
+<script>
+/* Bloque Puter: modelos de respaldo, prompt y ciclo de reintento tal como estaban probados.
+   Se invoca por publicación desde cada tarjeta (generarConPuter). */
+const MODELOS_RESPALDO = [
+    'z-ai/glm-4.7-flash',
+    'deepseek/deepseek-v3.2',
+    'google/gemini-2.5-flash',
+    'meta-llama/llama-3.3-70b-instruct'
+];
+
+function aTexto(r) {
+    if (typeof r === 'string') return r;
+    const c = r && r.message && r.message.content;
+    if (typeof c === 'string') return c;
+    if (Array.isArray(c)) return c.map(p => (p && p.text) || '').join('');
+    return r ? String(r) : '';
+}
+
+async function generarConPuter(contexto) {
+    const prompt = `Actúa como un generador de comentarios. Basándote en el siguiente contexto, genera exactamente 10 comentarios que simulen ser de usuarios externos diferentes. Varía el tono, la longitud y el estilo (algunos positivos, otros críticos, otros neutrales). Formatea la respuesta como una lista numerada, asignando un nombre de usuario ficticio a cada uno (ej: "Usuario1: ...").
+
+CONTEXTO:
+"${contexto}"`;
+
+    let respuestaExitosa = null;
+    let modeloUsado = null;
+    let errorFinal = null;
+
+    for (const modelo of MODELOS_RESPALDO) {
+        try {
+            console.log(`Intentando con: ${modelo}`);
+            const respuesta = aTexto(await puter.ai.chat(prompt, { model: modelo }));
+            if (respuesta && respuesta.trim().length > 0) {
+                respuestaExitosa = respuesta;
+                modeloUsado = modelo;
+                break;
+            }
+        } catch (error) {
+            console.warn(`❌ Falló ${modelo}:`, error && error.message);
+            errorFinal = error;
+        }
+    }
+
+    if (!respuestaExitosa) {
+        throw new Error('Todos los modelos fallaron. Último error: ' + (errorFinal && errorFinal.message ? errorFinal.message : 'desconocido'));
+    }
+    return { texto: respuestaExitosa, modelo: modeloUsado };
+}
 </script>
 </body>
 </html>
