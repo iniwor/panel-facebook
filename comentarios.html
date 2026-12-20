@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comentarios redes</title>
+<meta name="claude:search" content="Herramienta para celular que muestra al azar un comentario de una lista de 160, con un botón para copiarlo. Al copiar, el comentario se marca como usado y aparece otro; un contador indica cuántos quedan disponibles. Diseño verde, sencillo, de una sola columna. También: generador de comentarios, banco de respuestas para redes sociales.">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f3f6f2;color:#16241a;display:flex;justify-content:center;
+padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.app{width:100%;max-width:560px;display:flex;flex-direction:column;gap:16px;min-height:100%}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:17px;margin:0;font-weight:700;flex:1;min-width:0}
+.back{color:#1f7a3d;text-decoration:none;font-weight:700;font-size:14px;padding:8px 4px}
+.src{font-size:12px;color:#5b6f5f;text-align:center;margin:0}
+.counter{background:#fff;border:1px solid #dbe5d8;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;white-space:nowrap}
+.counter b{font-size:18px;color:#1f7a3d}
+.bar{height:8px;background:#dbe5d8;border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:#1f7a3d;transition:width .35s}
+.row{display:flex;gap:10px;align-items:stretch}
+.card{flex:1;min-width:0;background:#fff;border:1px solid #dbe5d8;border-radius:18px;padding:20px 18px;display:flex;align-items:center;min-height:150px;
+font-size:clamp(19px,5.2vw,24px);line-height:1.35;font-weight:600;word-break:break-word;transition:opacity .2s,transform .2s}
+.card.out{opacity:0;transform:translateX(-14px)}
+.copy{flex:0 0 84px;border:0;border-radius:18px;background:#1f7a3d;color:#fff;font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;padding:8px;font-family:inherit}
+.copy:active{transform:scale(.96);background:#17602f}
+.copy svg{width:28px;height:28px}
+.copy[disabled]{background:#aab8a8;cursor:default}
+.actions{display:flex;gap:10px}
+.btn{flex:1;border:1px solid #c9d7c6;background:#fff;color:#16241a;border-radius:14px;padding:14px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;min-height:48px}
+.btn:active{background:#e9f0e7}
+.hint{font-size:13px;color:#5b6f5f;text-align:center;margin:0}
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#16241a;color:#fff;padding:12px 18px;border-radius:999px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.done{text-align:center;padding:8px}
+.done .big{font-size:40px}
+@media (prefers-color-scheme:dark){
+body{background:#0f1a12;color:#e8f1ea}.counter,.card,.btn{background:#17251b;border-color:#2a3d2f;color:#e8f1ea}.bar{background:#2a3d2f}.hint{color:#8fa594}.btn:active{background:#20332a}.toast{background:#e8f1ea;color:#0f1a12}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><a class="back" href="./">← Panel</a><h1>Banco de comentarios</h1><div class="counter">Quedan <b id="left">0</b> de <span id="total">0</span></div></header>
+  <div class="bar"><i id="fill"></i></div>
+  <div class="row">
+    <div class="card" id="card"></div>
+    <button class="copy" id="copy" aria-label="Copiar comentario">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+      Copiar
+    </button>
+  </div>
+  <div class="actions">
+    <button class="btn" id="skip">↻ Otro comentario</button>
+    <button class="btn" id="reset">Reiniciar todo</button>
+  </div>
+  <p class="src" id="src"></p>
+  <p class="hint">Al copiar, el comentario se marca como usado y no vuelve a salir.</p>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const FALLBACK=["Excelente labor!!!", "Siempre presente en la comunidad 🫶🏻", "Qué gusto ver ese acercamiento con nuestra comunidad. ¡Con todo!", "Vamos por el éxito y por un mejor municipio líder, solo pocos lo logran como usted", "Qué gusto ver ese compromiso y trabajo casa por casa", "Juntos con el Verde por la transformación", "¡Con todo!", "La mejor opción para liderar todo el apoyo", "Tu sencillez y tu humildad te hacen diferente", "Mucho éxito 👏🌟", "Gran trabajo, sigamos construyendo comunidad 💚", "Se nota el compromiso con la gente, felicidades 🙌", "Excelente cercanía y disposición siempre 👏", "Así se trabaja, escuchando a la comunidad 🫶🏻", "Un gusto ver ese esfuerzo constante 🌟", "Adelante con ese gran trabajo 💪", "Su liderazgo inspira confianza ✅", "Muy buena labor, siga así 👏", "Gracias por estar siempre cerca de la gente 🙏", "Ese compromiso se valora y se agradece 💚", "Vamos con todo por un mejor futuro 🌱", "Excelente ejemplo de trabajo y dedicación 🌟", "Qué buena energía y disposición siempre 🙌", "Su trabajo habla por usted 👏", "Siempre atento a las necesidades de la comunidad 🫶🏻", "Gran labor, muchas felicidades 💚", "Así se ve el compromiso real ✅", "Un placer ver ese acercamiento con la gente 🌟", "Con usted y con el Verde, por más transformación 💚", "Muy bien, seguimos sumando esfuerzos 🙌", "Excelente trabajo en equipo 👏", "Su cercanía marca la diferencia 🫶🏻", "Adelante, que el trabajo constante da resultados 🌱", "Felicidades por ese gran compromiso 💚", "Se agradece el interés por la comunidad 🙏", "Muy buena actitud y liderazgo 🌟", "Así se construye un mejor municipio 👏", "Con todo el apoyo, siempre 🙌", "Qué gusto ver acciones que suman 💚", "Siga adelante, va por buen camino ✅", "Excelente disposición para escuchar 🫶🏻", "Su labor es muy valiosa, felicidades 🌟", "Gran ejemplo de servicio público 👏", "Vamos por más y por mejores resultados 💪", "Se nota el amor por la comunidad 💚", "Muy buen trabajo, siga así 🙌", "Con usted, siempre sumando 🌱", "Excelente labor y gran corazón 🫶🏻", "Felicidades por esa entrega constante 🌟", "Su compromiso nos motiva a seguir 👏", "Muy buena cercanía con la gente ✅", "Así se trabaja con compromiso y responsabilidad 💚", "Gran trabajo, muchas felicidades 🙌", "Su sencillez es su mejor fortaleza 🫶🏻", "Adelante con ese proyecto tan positivo 🌟", "Excelente ejemplo de constancia 👏", "Se valora mucho su esfuerzo 💚", "Qué gusto ver ese liderazgo cercano 🙌", "Con todo, siempre en contacto con la comunidad 🫶🏻", "Muy bien, seguimos avanzando juntos 🌱", "Felicidades por ese gran trabajo ✅", "Su dedicación se nota y se agradece 👏", "Excelente trabajo, siga cosechando logros 🌟", "Un líder que escucha y trabaja 💚", "Así se fortalece la comunidad 🙌", "Muy buena labor, adelante siempre 🫶🏻", "Gracias por ese compromiso con la gente 🙏", "Gran ejemplo de trabajo cercano 👏", "Con usted por un mejor futuro 🌱", "Excelente, mucho éxito en todo 💚", "Su trabajo inspira confianza y respeto 🌟", "Muy bien, así se hace comunidad 🙌", "Felicidades por esa gran disposición ✅", "Siempre con la gente y para la gente 🫶🏻", "Adelante, que vienen cosas buenas 💪", "Excelente labor, muchas felicidades 👏", "Se agradece su presencia y apoyo 💚", "Muy buen liderazgo, siga así 🌟", "Con todo el ánimo y el apoyo 🙌", "Qué gusto ver ese compromiso real 🫶🏻", "Buen trabajo, se agradece la cercanía", "Felicidades por mantener ese contacto con la gente", "Ahí está el compromiso, constante y real", "Qué buena labor, siga sumando", "Su presencia en la comunidad se nota", "Gran disposición para escuchar y atender", "Así da gusto apoyar, con trabajo y cercanía", "Muy bien por ese esfuerzo de todos los días", "Se valora el tiempo y la atención que brinda", "Adelante, hay mucho por hacer y buen rumbo", "Excelente, la gente se siente acompañada", "Su trabajo es un ejemplo de dedicación", "Qué gusto ver resultados y no solo promesas", "Felicidades, sigue esa buena dinámica", "Muy buena respuesta de la comunidad", "Con constancia y cercanía se logran cosas", "Se agradece que siempre esté al pendiente", "Buen liderazgo, de los que escuchan", "Ahí se ve el interés genuino por la gente", "Siga así, que el trabajo se refleja", "Gran labor, felicidades de nuevo", "Qué bueno ver ese compromiso en acción", "Muy bien, así se acerca uno a la gente", "Se nota que hay disposición y ganas", "Excelente, mucho ánimo con lo que viene", "Gracias por no perder de vista a la comunidad", "Su esfuerzo se agradece y se reconoce", "Buen trabajo, siga con esa constancia", "Qué gusto ver ese trato cercano y sencillo", "Adelante, que se ve el interés por servir", "Felicidades por ese trabajo tan cercano", "Muy bien, así se construye confianza", "Se agradece la atención y la buena actitud", "Gran ejemplo de compromiso cotidiano", "Con usted, la comunidad se siente escuchada", "Excelente labor, siga cosechando buenos momentos", "Qué gusto ver a alguien pendiente de la gente", "Buen trabajo, ojalá siga así", "Se valora mucho esa presencia constante", "Muy bien, seguir sumando es la clave", "Felicidades por la labor y la disposición", "Así se ve el trabajo hecho con ganas", "Su cercanía es lo que marca la diferencia", "Gracias por el apoyo y la atención", "Muy buena labor, siga adelante", "Qué gusto, se nota el compromiso real", "Excelente, con todo y para adelante", "Su trabajo inspira a seguir participando", "Buen ejemplo de servicio y cercanía", "Felicidades, hay buena respuesta de la gente", "Se agradece el esfuerzo de siempre", "Muy bien, así se fortalece el trabajo comunitario", "Adelante, que hay compromiso y constancia", "Gran labor, siga con esa buena energía", "Qué gusto ver ese interés por la comunidad", "Excelente disposición, siempre", "Su presencia da confianza", "Buen trabajo, felicidades al equipo", "Muy bien, se nota la dedicación", "Con todo el apoyo y el ánimo", "Felicidades por esa labor tan constante", "Se agradece la cercanía y el trato", "Así da gusto, con trabajo y escucha", "Muy buena labor, siga sumando", "Qué gusto ver ese compromiso de todos los días", "Excelente, mucho éxito y buen camino", "Su trabajo se valora, felicidades", "Buen liderazgo, siga así", "Se nota el interés real por la gente", "Muy bien, adelante con todo", "Gracias por estar al pendiente", "Gran labor, muchas felicidades", "Qué buen trabajo, siga con esa constancia", "Excelente cercanía, así se hace", "Su esfuerzo se agradece mucho", "Buen ejemplo de compromiso", "Muy bien, con todo el ánimo", "Felicidades por esa dedicación", "Adelante, que se ve el trabajo", "Qué gusto ver ese compromiso real con la comunidad"];
+const DEFAULT_SHEET='1eomwh0MHKmym71GwMM9ivvgq4dKN7khygI6gH944EDk';
+const KEY='bancoUsados';
+let ALL=FALLBACK.slice();
+let used=new Set();
+try{const s=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(s))used=new Set(s.filter(x=>typeof x==='string'))}catch(e){}
+function sheetId(){
+  try{const c=JSON.parse(localStorage.getItem('cfg')||'null');const m=c&&c.sheet&&c.sheet.match(/\/d\/([\w-]+)/);if(m)return m[1]}catch(e){}
+  return DEFAULT_SHEET;
+}
+function loadJsonp(id,query){
+  return new Promise((resolve,reject)=>{
+    const cb='__gv'+Date.now()+Math.floor(Math.random()*1e6);
+    const s=document.createElement('script');
+    const fin=()=>{clearTimeout(tm);delete window[cb];s.remove()};
+    const tm=setTimeout(()=>{fin();reject(new Error('tiempo agotado'))},10000);
+    window[cb]=obj=>{fin();if(!obj||obj.status!=='ok'||!obj.table){reject(new Error('respuesta inválida'));return}
+      resolve(obj.table.rows.map(r=>(r.c||[]).map(c=>c&&c.v!=null?String(c.v):'')))};
+    s.onerror=()=>{fin();reject(new Error('sin datos'))};
+    s.src='https://docs.google.com/spreadsheets/d/'+id+'/gviz/tq?'+query+'&headers=1&tqx=out:json;responseHandler:'+cb+'&_='+Date.now();
+    document.head.appendChild(s);
+  });
+}
+async function loadSheet(){
+  try{
+    const rows=await loadJsonp(sheetId(),'sheet='+encodeURIComponent('Banco'));
+    const list=[];
+    rows.forEach(r=>{const t=(r[0]||'').trim();if(t&&t!=='Comentario'&&!list.includes(t))list.push(t)});
+    if(list.length){ALL=list;$('src').textContent='Fuente: pestaña “Banco” del Sheets ('+list.length+')'}
+    else $('src').textContent='Pestaña “Banco” vacía: uso la copia incluida ('+ALL.length+')';
+  }catch(e){$('src').textContent='Sin conexión al Sheets: uso la copia incluida ('+ALL.length+')'}
+}
+const $=id=>document.getElementById(id);
+let cur=-1,busy=false;
+function save(){try{localStorage.setItem(KEY,JSON.stringify([...used]))}catch(e){}}
+function avail(){const a=[];for(let i=0;i<ALL.length;i++)if(!used.has(ALL[i]))a.push(i);return a}
+function counter(){const n=avail().length;$('left').textContent=n;$('total').textContent=ALL.length;$('fill').style.width=(n/ALL.length*100)+'%'}
+function pick(){
+  const a=avail();counter();
+  if(!a.length){cur=-1;$('card').innerHTML='<div class="done"><div class="big">🎉</div>Ya usaste todos los comentarios.</div>';$('copy').disabled=true;return}
+  $('copy').disabled=false;
+  let c;do{c=a[Math.floor(Math.random()*a.length)]}while(a.length>1&&c===cur);
+  cur=c;$('card').textContent=ALL[c];
+}
+function swap(){const c=$('card');c.classList.add('out');setTimeout(()=>{pick();c.classList.remove('out');busy=false},220)}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1400)}
+async function doCopy(t){
+  try{await navigator.clipboard.writeText(t);return true}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';document.body.appendChild(ta);ta.focus();ta.select();ta.setSelectionRange(0,t.length);const ok=document.execCommand('copy');ta.remove();return ok}catch(e){return false}
+}
+$('copy').onclick=async()=>{
+  if(busy||cur<0)return;busy=true;
+  const ok=await doCopy(ALL[cur]);
+  used.add(ALL[cur]);save();counter();
+  toast(ok?'✓ Copiado':'No se pudo copiar; mantén presionado el texto');
+  setTimeout(swap,ok?450:1600);
+};
+$('skip').onclick=()=>{if(!busy){busy=true;swap()}};
+let rt;$('reset').onclick=()=>{const b=$('reset');if(b.dataset.arm){clearTimeout(rt);delete b.dataset.arm;b.textContent='Reiniciar todo';used.clear();save();pick();toast('Lista reiniciada');return}
+b.dataset.arm=1;b.textContent='¿Seguro? Toca otra vez';rt=setTimeout(()=>{delete b.dataset.arm;b.textContent='Reiniciar todo'},3000)};
+loadSheet().then(pick);
+</script>
+</body>
+</html>
